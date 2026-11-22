@@ -1,15 +1,14 @@
-// When DO_DELETE is false the messages that would be deleted are listed but not delete.
+// When DO_DELETE is false the messages that would be deleted are listed but not deleted.
 // When DO_DELETE is true they are deleted.
-DO_DELETE = false;
+const DO_DELETE = false;
 
 function main() {
-  // delete all but 3 latest messages from each sender with the TEMP label
-  pruneByLabel('TEMP', 3);
-  // delete all but 10 latest messages from each sender in the Forums category
-  //pruneByCategory('Forums', 10);
+  // Delete all but 3 latest messages from each sender with the TEMP label
+  //pruneByLabel('TEMP', 3);
+  // Delete all but 6 latest messages from each sender in the Forums category
+  pruneByCategory('Forums', 6);
 }
 
-// Delete all but the last keepCount messages from each sender under this label
 function pruneByLabel(labelName, keepCount) {
   var label = GmailApp.getUserLabelByName(labelName);
   if (!label) {
@@ -17,17 +16,16 @@ function pruneByLabel(labelName, keepCount) {
     return;
   }
   var threads = label.getThreads();
-  if (!threads || threads.length == 0) {
+  if (!threads || threads.length === 0) {
     Logger.log("No messages with label: " + labelName);
     return;
   }
-  pruneThreads(label.getThreads(), keepCount);
+  pruneThreads(threads, keepCount);
 }
 
-// Delete all but the last keepCount messages from each sender under this category
 function pruneByCategory(categoryName, keepCount) {
   var threads = GmailApp.search("category:" + categoryName);
-  if (!threads || threads.length == 0) {
+  if (!threads || threads.length === 0) {
     Logger.log("No messages in category: " + categoryName);
     return;
   }
@@ -35,44 +33,66 @@ function pruneByCategory(categoryName, keepCount) {
 }
 
 function pruneThreads(threads, keepCount) {
-  // senderEmail -> sorted list of keepCount newest so far as {msg: , time: }
   var topBySender = {};
   var toTrash = [];
-  for (var i = 0; i < threads.length; i++) {
-    var messages = threads[i].getMessages();
+  var myEmail = Session.getActiveUser().getEmail().toLowerCase();
+  var allThreadMessages = GmailApp.getMessagesForThreads(threads);
+  for (var i = 0; i < allThreadMessages.length; i++) {
+    var messages = allThreadMessages[i];
     for (var j = 0; j < messages.length; j++) {
       var msg = messages[j];
-      var time = msg.getDate().getTime();
+      if (msg.isInTrash()) {
+        continue;  // already in trash
+      }
       var senderEmail = getSenderEmail(msg);
+      if (senderEmail === myEmail) {
+        continue;  // sent by me
+      }
+      var time = msg.getDate().getTime();
       var list = topBySender[senderEmail];
       if (!list) {
         topBySender[senderEmail] = [{ msg: msg, time: time }];
-      } else if (list.length < keepCount) {  // list not full yet
+      } else if (list.length < keepCount) {
         list.push({ msg: msg, time: time });
         list.sort(function(a, b) { return a.time - b.time; });
       } else if (time <= list[0].time) {
-        toTrash.push(msg);  // msg older than all in list
-      } else {  // msg replaces oldest in list
+        toTrash.push(msg);
+      } else {
         toTrash.push(list[0].msg);
         list[0] = { msg: msg, time: time };
         list.sort(function(a, b) { return a.time - b.time; });
       }
     }
   }
-  Logger.log("Found " + toTrash.length + " to trash");
-  for (var i = 0; i < toTrash.length; i++) {
-    var msg = toTrash[i];
-    var formattedDate = Utilities.formatDate(
-      msg.getDate(), Session.getScriptTimeZone(), "yyyy/MM/dd");
-    var senderEmail = getSenderEmail(msg);
-    Logger.log("Trashing: " + formattedDate + " " + senderEmail + " '" + msg.getSubject() + "'");
+
+  Logger.log("=== Kept Messages (topBySender) ===");
+  for (var sender in topBySender) {
+    if (topBySender.hasOwnProperty(sender)) {
+      Logger.log("Sender: " + sender + " (Keeping " + topBySender[sender].length + ")");
+      topBySender[sender].forEach(function(item) {
+        Logger.log("   - [" + getFormattedDate(item.msg) + "] " + item.msg.getSubject());
+      });
+    }
   }
-  if (!DO_DELETE) {
+
+  // Log messages to delete
+  if (DO_DELETE) {
+    Logger.log("=== Messages that will be deleted")
+  } else {
+    Logger.log("=== Messages that would be deleted")
+  }
+  for (var k = 0; k < toTrash.length; k++) {
+    var trashMsg = toTrash[k];
+    Logger.log(
+      getFormattedDate(trashMsg) + " " + getSenderEmail(trashMsg)
+      + " '" + trashMsg.getSubject() + "'");
+  }
+  if (!DO_DELETE || toTrash.length === 0) {
     return;
   }
-  // Batch trash in chunks of 100 (GmailApp.moveMessagesToTrash limit per call)
-  for (var i = 0; i < toTrash.length; i += 100) {
-    GmailApp.moveMessagesToTrash(toTrash.slice(i, i + 100));
+  // Batch trash in chunks of 100
+  for (var m = 0; m < toTrash.length; m += 100) {
+    GmailApp.moveMessagesToTrash(toTrash.slice(m, m + 100));
   }
 }
 
@@ -80,4 +100,10 @@ function getSenderEmail(msg) {
   var rawFrom = msg.getFrom();
   var emailMatch = rawFrom.match(/<([^>]+)>/);
   return (emailMatch ? emailMatch[1] : rawFrom).trim().toLowerCase();
+}
+
+const TZ = Session.getScriptTimeZone();
+
+function getFormattedDate(msg) {
+  return formattedDate = Utilities.formatDate(msg.getDate(), TZ, "yyyy/MM/dd");
 }
