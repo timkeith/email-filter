@@ -1,4 +1,4 @@
-const VERSION = "2026-12-10 07:23";
+const VERSION = "2026-12-10 07:28";
 
 // When DO_DELETE is false the messages that would be deleted are listed but not deleted.
 // When DO_DELETE is true they are deleted.
