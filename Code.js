@@ -48,7 +48,7 @@ function hasOtherLabel(thread, allowedLabelName) {
     if (label.getName() !== allowedLabelName) {
       Logger.log('Message kept due to label: ' + label.getName());
       for (const msg of thread.getMessages()) {
-        logMsg(msg);
+        logMsg(msg, true);
       }
       return true;
     }
@@ -56,41 +56,15 @@ function hasOtherLabel(thread, allowedLabelName) {
   return false;
 }
 
-
 function pruneThreads(threads, keepCount) {
-  // Keep only threads that have no user labels other than allowedLabelName
-  //var eligibleThreads = filterDisallowedLabels(threads, allowedLabelName);
-  //var eligibleThreads = threads.filter(function(thread) {
-  //  for (const label of thread.getLabels()) {
-  //    if (label.getName() !== allowedLabelName) {
-  //      Logger.log("Message kept due to label " + label);
-  //      for (const msg of thread.getMessages()) {
-  //        logMsg(msg);
-  //      }
-  //      return false;
-  //    }
-  //  }
-  //  //var labels = thread.getLabels();
-  //  //for (var l = 0; l < labels.length; l++) {
-  //  //  const label = labels[l];
-  //  //  if (label.getName() !== allowedLabelName) {
-  //  //    Logger.log("Message kept due to label " + label);
-  //  //    return false;
-  //  //  }
-  //  //}
-  //  return true;
-  //});
-
   if (threads.length === 0) {
     Logger.log("No eligible threads after filtering out threads with other labels.");
     return;
   }
-
   var topBySender = {};
   var toTrash = [];
   var myEmail = Session.getActiveUser().getEmail().toLowerCase();
   var allThreadMessages = GmailApp.getMessagesForThreads(threads);
-
   for (var i = 0; i < allThreadMessages.length; i++) {
     var messages = allThreadMessages[i];
     for (var j = 0; j < messages.length; j++) {
@@ -124,8 +98,7 @@ function pruneThreads(threads, keepCount) {
     if (topBySender.hasOwnProperty(sender)) {
       Logger.log("Sender: " + sender + " (Keeping " + topBySender[sender].length + ")");
       topBySender[sender].forEach(function(item) {
-        //Logger.log(" - [" + getFormattedDate(item.msg) + "] " + item.msg.getSubject());
-        logMsg(item.msg);
+        logMsg(item.msg, false);
       });
     }
   }
@@ -140,13 +113,10 @@ function pruneThreads(threads, keepCount) {
     Logger.log(" none");
     return;
   }
-  for (var k = 0; k < toTrash.length; k++) {
-    var trashMsg = toTrash[k];
-    Logger.log(
-      " - " + getFormattedDate(trashMsg) + " " + getSenderEmail(trashMsg)
-      + " '" + trashMsg.getSubject() + "'");
+  for (const msg of toTrash) {
+    logMsg(msg, true);
   }
-  if (!DO_DELETE || toTrash.length === 0) {
+  if (!DO_DELETE) {
     return;
   }
   // Batch trash in chunks of 100
@@ -167,6 +137,7 @@ function getFormattedDate(msg) {
   return Utilities.formatDate(msg.getDate(), TZ, "yyyy/MM/dd");
 }
 
-function logMsg(msg) {
-  Logger.log(" - [" + getFormattedDate(msg) + "] " + msg.getSubject());
+function logMsg(msg, withSender) {
+  const sender = withSender ? getSenderEmail(msg) + ' ' : ''
+  Logger.log(" - [" + getFormattedDate(msg) + "] " + sender + msg.getSubject());
 }
