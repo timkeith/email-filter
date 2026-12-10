@@ -1,8 +1,11 @@
+const VERSION = "2026-12-10 07:23";
+
 // When DO_DELETE is false the messages that would be deleted are listed but not deleted.
 // When DO_DELETE is true they are deleted.
 const DO_DELETE = false;
 
 function main() {
+  Logger.log("Script version " + VERSION + " - DO_DELETE=" + DO_DELETE);
   // Delete all but 3 latest messages from each sender with ONLY the TEMP label
   pruneByLabel('BikeRoutes', 2);
   // Delete all but 5 latest messages from each sender in the Forums category (with no user labels)
